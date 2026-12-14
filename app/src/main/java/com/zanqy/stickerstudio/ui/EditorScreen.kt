@@ -1,7 +1,7 @@
 package com.zanqy.stickerstudio.ui
 
-import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,6 +108,9 @@ fun EditorScreen(
     var mode by remember { mutableStateOf(Mode.Crop) }
     var busy by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf(false) }
     var textDialog by remember { mutableStateOf(false) }
     var textDraft by remember { mutableStateOf("") }
     var textSize by remember { mutableStateOf(0.14f) }
@@ -122,14 +125,25 @@ fun EditorScreen(
         }
         android.util.Log.d("StickerStudio", "bitmap loaded=${loaded?.width}x${loaded?.height}")
         if (loaded == null) {
-            Toast.makeText(context, "Gambar tidak bisa dibaca.", Toast.LENGTH_LONG).show()
-            onClose()
+            loadError = true
         } else {
             state = EditorState(bitmap = loaded)
         }
     }
 
     val current = state
+    val dirty = current != null && (
+        current.scale != 1f || current.dx != 0f || current.dy != 0f ||
+            current.lasso.isNotEmpty() || current.texts.isNotEmpty() ||
+            current.bgColor != null || current.useMask
+        )
+
+    fun requestClose() {
+        if (dirty) confirmDiscard = true else onClose()
+    }
+
+    BackHandler { requestClose() }
+
     val previewPx = 460
     val preview by produceState<ImageBitmap?>(initialValue = null, key1 = current?.renderKey) {
         val s = current ?: return@produceState
@@ -144,7 +158,7 @@ fun EditorScreen(
             TopAppBar(
                 title = { Text("Stiker baru", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    IconButton(onClick = { requestClose() }) {
                         Icon(Icons.Outlined.Close, contentDescription = "Batal")
                     }
                 },
@@ -152,6 +166,7 @@ fun EditorScreen(
                     TextButton(
                         enabled = current != null && !saving && !busy,
                         onClick = {
+                            if (saving) return@TextButton
                             val s = current ?: return@TextButton
                             saving = true
                             scope.launch {
@@ -162,7 +177,7 @@ fun EditorScreen(
                                     Toast.makeText(context, "Stiker tersimpan.", Toast.LENGTH_SHORT).show()
                                     onClose()
                                 } else {
-                                    Toast.makeText(context, "Gagal menyimpan stiker.", Toast.LENGTH_LONG).show()
+                                    saveError = true
                                 }
                             }
                         }
@@ -201,7 +216,26 @@ fun EditorScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-                    if (current == null) {
+                    if (loadError) {
+                        Column(
+                            Modifier
+                                .matchParentSize()
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("Foto tidak bisa dibaca", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Formatnya mungkin tidak didukung. Coba pilih foto lain.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Button(onClick = onClose) { Text("Kembali") }
+                        }
+                    } else if (current == null) {
                         Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         }
@@ -464,6 +498,37 @@ fun EditorScreen(
             }
             Spacer(Modifier.height(6.dp))
         }
+    }
+
+    if (saveError) {
+        AlertDialog(
+            onDismissRequest = { saveError = false },
+            title = { Text("Gagal menyimpan") },
+            text = {
+                Text(
+                    "Paket maksimal ${StickerStore.MAX_STICKERS_PER_PACK} stiker, dan tiap stiker harus " +
+                        "bisa dikompres di bawah 100 KB. Coba sederhanakan gambar atau hapus satu stiker dulu."
+                )
+            },
+            confirmButton = { TextButton(onClick = { saveError = false }) { Text("Oke") } }
+        )
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Buang perubahan?") },
+            text = { Text("Stiker ini belum disimpan. Potongan, teks, dan warna latarnya akan hilang.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onClose()
+                }) { Text("Buang", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("Lanjut edit") }
+            }
+        )
     }
 
     if (textDialog) {

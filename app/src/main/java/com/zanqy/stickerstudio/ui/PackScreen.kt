@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Send
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
@@ -86,6 +87,9 @@ fun PackScreen(
     var sendError by remember { mutableStateOf<String?>(null) }
     var sendDone by remember { mutableStateOf(false) }
     var linked by remember { mutableStateOf(false) }
+    var fullPack by remember { mutableStateOf(false) }
+
+    BackHandler { onBack() }
 
     LaunchedEffect(pack.id, sendDone) {
         linked = WhatsAppLink.isWhitelisted(context, pack.id)
@@ -174,7 +178,13 @@ fun PackScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
-                        onClick = onAddSticker,
+                        onClick = {
+                            if (pack.stickers.size >= StickerStore.MAX_STICKERS_PER_PACK) {
+                                fullPack = true
+                            } else {
+                                onAddSticker()
+                            }
+                        },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp)
                     ) {
@@ -242,7 +252,7 @@ fun PackScreen(
                         ) {
                             IconButton(
                                 onClick = { deletingSticker = sticker },
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.Close,
@@ -312,6 +322,20 @@ fun PackScreen(
                 }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deletingSticker = null }) { Text("Batal") } }
+        )
+    }
+
+    if (fullPack) {
+        AlertDialog(
+            onDismissRequest = { fullPack = false },
+            title = { Text("Paket sudah penuh") },
+            text = {
+                Text(
+                    "WhatsApp membatasi ${StickerStore.MAX_STICKERS_PER_PACK} stiker per paket. " +
+                        "Hapus satu stiker dulu, atau buat paket baru."
+                )
+            },
+            confirmButton = { TextButton(onClick = { fullPack = false }) { Text("Oke") } }
         )
     }
 
