@@ -12,13 +12,14 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Jembatan ke WhatsApp. Kontraknya sama seperti yang dipakai app stiker mana pun:
- * WhatsApp membaca /metadata dan /stickers/<packId>, lalu membuka gambar lewat
- * /stickers_asset/<packId>/<file>.
+ * Jembatan ke WhatsApp. Kontraknya disamakan dengan sampel resmi
+ * WhatsApp/stickers (StickerContentProvider.java), termasuk dua hal yang
+ * gampang terlewat:
+ *   - route metadata/<packId> (single pack), bukan cuma metadata
+ *   - kolom stiker: sticker_file_name, sticker_emoji,
+ *     sticker_accessibility_text, sticker_sound_file_name
  */
 class StickerContentProvider : ContentProvider() {
-
-    private val store by lazy { StickerStore(requireNotNull(context)) }
 
     override fun onCreate(): Boolean = true
 
@@ -29,45 +30,57 @@ class StickerContentProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?
     ): Cursor? {
+        android.util.Log.d("StickerStudio", "query uri=$uri caller=${android.os.Binder.getCallingUid()}")
         return when (matcher.match(uri)) {
-            METADATA -> readMetadata()
-            STICKERS -> readStickers(selectionArgs?.firstOrNull())
-            STICKERS_ASSET -> readStickerAsset(uri)
+            METADATA_CODE -> readMetadata(null)
+            METADATA_CODE_FOR_SINGLE_PACK -> readMetadata(uri.lastPathSegment)
+            STICKERS_CODE -> readStickers(uri.lastPathSegment)
+            STICKERS_ASSET_CODE -> readStickerAsset(uri)
             else -> null
         }
     }
 
-    private fun readMetadata(): Cursor {
-        val cursor = MatrixCursor(metadataColumns)
-        val root = runCatching { JSONObject(File(context!!.filesDir, "contents.json").readText()) }.getOrNull()
-            ?: return cursor
+    private fun contents(): JSONObject? = runCatching {
+        JSONObject(File(requireNotNull(context).filesDir, "contents.json").readText())
+    }.getOrNull()
+
+    private fun readMetadata(onlyPackId: String?): Cursor {
+        val cursor = MatrixCursor(METADATA_COLUMNS)
+        val root = contents()
+        android.util.Log.d(
+            "StickerStudio",
+            "metadata json=${root != null} only=$onlyPackId packs=${root?.optJSONArray("sticker_packs")?.length()}"
+        )
+        if (root == null) return cursor
         val packs = root.optJSONArray("sticker_packs") ?: return cursor
         for (i in 0 until packs.length()) {
             val p = packs.getJSONObject(i)
+            val id = p.optString("identifier")
+            if (id.isBlank()) continue
+            if (onlyPackId != null && id != onlyPackId) continue
             cursor.newRow().apply {
-                add(p.optString("identifier"))
-                add(p.optString("name"))
-                add(p.optString("publisher"))
-                add(p.optString("tray_image_file"))
-                add(p.optString("android_play_store_link"))
-                add(p.optString("ios_app_download_link"))
-                add(p.optString("publisher_email"))
-                add(p.optString("publisher_website"))
-                add(p.optString("privacy_policy_website"))
-                add(p.optString("license_agreement_website"))
-                add(p.optString("image_data_version", "1"))
-                add(p.optBoolean("avoid_cache", false).toString())
-                add(if (p.optBoolean("animated_sticker_pack", false)) "1" else "0")
+                add(id)                                                             // sticker_pack_identifier
+                add(p.optString("name"))                                            // sticker_pack_name
+                add(p.optString("publisher"))                                       // sticker_pack_publisher
+                add(p.optString("tray_image_file"))                                 // sticker_pack_icon
+                add(p.optString("android_play_store_link"))                         // android_play_store_link
+                add(p.optString("ios_app_download_link"))                           // ios_app_download_link
+                add(p.optString("publisher_email"))                                 // sticker_pack_publisher_email
+                add(p.optString("publisher_website"))                               // sticker_pack_publisher_website
+                add(p.optString("privacy_policy_website"))                          // sticker_pack_privacy_policy_website
+                add(p.optString("license_agreement_website"))                       // sticker_pack_license_agreement_website
+                add(p.optString("image_data_version", "1"))                         // image_data_version
+                add(if (p.optBoolean("avoid_cache", false)) "1" else "0")           // whatsapp_will_not_cache_stickers
+                add(if (p.optBoolean("animated_sticker_pack", false)) "1" else "0") // animated_sticker_pack
             }
         }
         return cursor
     }
 
     private fun readStickers(packId: String?): Cursor {
-        val cursor = MatrixCursor(stickerColumns)
+        val cursor = MatrixCursor(STICKER_COLUMNS)
         if (packId.isNullOrBlank()) return cursor
-        val root = runCatching { JSONObject(File(context!!.filesDir, "contents.json").readText()) }.getOrNull()
-            ?: return cursor
+        val root = contents() ?: return cursor
         val packs = root.optJSONArray("sticker_packs") ?: return cursor
         for (i in 0 until packs.length()) {
             val p = packs.getJSONObject(i)
@@ -75,14 +88,16 @@ class StickerContentProvider : ContentProvider() {
             val stickers = p.optJSONArray("stickers") ?: continue
             for (j in 0 until stickers.length()) {
                 val s = stickers.getJSONObject(j)
+                val file = s.optString("image_file")
+                if (file.isBlank()) continue
                 val emojis = mutableListOf<String>()
                 val eArr = s.optJSONArray("emojis")
                 if (eArr != null) for (k in 0 until eArr.length()) emojis.add(eArr.optString(k))
                 cursor.newRow().apply {
-                    add(s.optString("image_file"))
-                    add(emojis.joinToString(","))
-                    add(s.optString("image_data_version", "1"))
-                    add(p.optBoolean("avoid_cache", false).toString())
+                    add(file)                     // sticker_file_name
+                    add(emojis.joinToString(",")) // sticker_emoji
+                    add(p.optString("name"))      // sticker_accessibility_text
+                    add("")                       // sticker_sound_file_name
                 }
             }
         }
@@ -92,25 +107,28 @@ class StickerContentProvider : ContentProvider() {
     private fun readStickerAsset(uri: Uri): Cursor? {
         val segments = uri.pathSegments
         if (segments.size < 3) return null
-        val cursor = MatrixCursor(arrayOf(STICKER_FILE_NAME))
-        cursor.newRow().add(segments.last())
+        val cursor = MatrixCursor(arrayOf(STICKER_FILE_NAME_IN_QUERY))
+        cursor.newRow().add(segments[2])
         return cursor
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+        android.util.Log.d("StickerStudio", "openFile uri=$uri caller=${android.os.Binder.getCallingUid()}")
         val segments = uri.pathSegments
         if (segments.size < 3) return null
         val packId = segments[1]
         val fileName = segments[2]
-        val file = File(File(File(context!!.filesDir, "stickers"), packId), fileName)
+        val file = File(File(File(requireNotNull(context).filesDir, "stickers"), packId), fileName)
         if (!file.exists()) return null
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     override fun getType(uri: Uri): String = when (matcher.match(uri)) {
-        METADATA, STICKERS -> "vnd.android.cursor.dir/vnd.$AUTHORITY.${uri.pathSegments[0]}"
-        STICKERS_ASSET -> "image/webp"
-        else -> "vnd.android.cursor.item/vnd.$AUTHORITY.${uri.lastPathSegment}"
+        METADATA_CODE -> "vnd.android.cursor.dir/vnd.$AUTHORITY.$METADATA"
+        METADATA_CODE_FOR_SINGLE_PACK -> "vnd.android.cursor.item/vnd.$AUTHORITY.$METADATA"
+        STICKERS_CODE -> "vnd.android.cursor.dir/vnd.$AUTHORITY.$STICKERS"
+        STICKERS_ASSET_CODE -> "image/webp"
+        else -> "application/octet-stream"
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
@@ -118,20 +136,29 @@ class StickerContentProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     companion object {
-        val AUTHORITY: String = "com.zanqy.stickerstudio" + StickerStore.AUTHORITY_SUFFIX
-        private const val METADATA = 1
-        private const val STICKERS = 2
-        private const val STICKERS_ASSET = 3
+        const val AUTHORITY: String = "com.zanqy.stickerstudio" + StickerStore.AUTHORITY_SUFFIX
+        const val METADATA = "metadata"
+        const val STICKERS = "stickers"
+        const val STICKERS_ASSET = "stickers_asset"
 
-        private const val STICKER_FILE_NAME = "sticker_file_name"
+        private const val METADATA_CODE = 1
+        private const val METADATA_CODE_FOR_SINGLE_PACK = 2
+        private const val STICKERS_CODE = 3
+        private const val STICKERS_ASSET_CODE = 4
+
+        const val STICKER_FILE_NAME_IN_QUERY = "sticker_file_name"
+        private const val STICKER_FILE_EMOJI_IN_QUERY = "sticker_emoji"
+        private const val STICKER_FILE_ACCESSIBILITY_TEXT_IN_QUERY = "sticker_accessibility_text"
+        private const val STICKER_SOUND_FILE_NAME_IN_QUERY = "sticker_sound_file_name"
 
         private val matcher = UriMatcher(UriMatcher.NO_MATCH).apply {
-            addURI(AUTHORITY, "metadata", METADATA)
-            addURI(AUTHORITY, "stickers/*", STICKERS)
-            addURI(AUTHORITY, "stickers_asset/*/*", STICKERS_ASSET)
+            addURI(AUTHORITY, METADATA, METADATA_CODE)
+            addURI(AUTHORITY, "$METADATA/*", METADATA_CODE_FOR_SINGLE_PACK)
+            addURI(AUTHORITY, "$STICKERS/*", STICKERS_CODE)
+            addURI(AUTHORITY, "$STICKERS_ASSET/*/*", STICKERS_ASSET_CODE)
         }
 
-        private val metadataColumns = arrayOf(
+        private val METADATA_COLUMNS = arrayOf(
             "sticker_pack_identifier",
             "sticker_pack_name",
             "sticker_pack_publisher",
@@ -147,11 +174,11 @@ class StickerContentProvider : ContentProvider() {
             "animated_sticker_pack"
         )
 
-        private val stickerColumns = arrayOf(
-            STICKER_FILE_NAME,
-            "sticker_emoji",
-            "image_data_version",
-            "whatsapp_will_not_cache_stickers"
+        private val STICKER_COLUMNS = arrayOf(
+            STICKER_FILE_NAME_IN_QUERY,
+            STICKER_FILE_EMOJI_IN_QUERY,
+            STICKER_FILE_ACCESSIBILITY_TEXT_IN_QUERY,
+            STICKER_SOUND_FILE_NAME_IN_QUERY
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.zanqy.stickerstudio.ui
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Send
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +65,7 @@ import com.zanqy.stickerstudio.data.StickerStore
 import com.zanqy.stickerstudio.model.StickerItem
 import com.zanqy.stickerstudio.model.StickerPack
 import com.zanqy.stickerstudio.wa.StickerContentProvider
+import com.zanqy.stickerstudio.wa.WhatsAppLink
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +83,26 @@ fun PackScreen(
     var renameDraft by remember { mutableStateOf(pack.name) }
     var confirmDeletePack by remember { mutableStateOf(false) }
     var deletingSticker by remember { mutableStateOf<StickerItem?>(null) }
+    var sendError by remember { mutableStateOf<String?>(null) }
+    var sendDone by remember { mutableStateOf(false) }
+    var linked by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pack.id, sendDone) {
+        linked = WhatsAppLink.isWhitelisted(context, pack.id)
+    }
+
+    val sendLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        when (result.resultCode) {
+            Activity.RESULT_OK -> sendDone = true
+            Activity.RESULT_CANCELED -> {
+                val raw = result.data?.getStringExtra("validation_error")
+                sendError = raw?.takeIf { it.isNotBlank() }
+                    ?: "WhatsApp menutup permintaan tanpa pesan. Biasanya karena WhatsApp belum login, atau versinya belum mendukung paket pihak ketiga."
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -131,6 +156,14 @@ fun PackScreen(
                     .padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
                 val enough = pack.stickers.size >= StickerStore.MIN_STICKERS_FOR_WHATSAPP
+                if (linked) {
+                    Text(
+                        "Sudah terpasang di WhatsApp.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                }
                 if (!enough) {
                     Text(
                         "Minimal ${StickerStore.MIN_STICKERS_FOR_WHATSAPP} stiker supaya bisa dipakai di WhatsApp.",
@@ -150,7 +183,7 @@ fun PackScreen(
                         Text("Tambah stiker")
                     }
                     Button(
-                        onClick = { sendToWhatsApp(context, pack) },
+                        onClick = { sendToWhatsApp(context, pack, sendLauncher::launch) },
                         enabled = enough,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp)
@@ -281,22 +314,72 @@ fun PackScreen(
             dismissButton = { TextButton(onClick = { deletingSticker = null }) { Text("Batal") } }
         )
     }
+
+    sendError?.let { err ->
+        AlertDialog(
+            onDismissRequest = { sendError = null },
+            title = { Text("WhatsApp menolak paket") },
+            text = {
+                Column {
+                    Text("Pesan dari WhatsApp:")
+                    Spacer(Modifier.height(8.dp))
+                    Text(err, style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = { TextButton(onClick = { sendError = null }) { Text("Tutup") } }
+        )
+    }
+
+    if (sendDone) {
+        AlertDialog(
+            onDismissRequest = { sendDone = false },
+            title = { Text("Paket terkirim") },
+            text = {
+                Text(
+                    "Buka WhatsApp, ketuk ikon emoji di kolom chat, pilih tab stiker, lalu tombol + di kanan untuk melihat paket \"" +
+                        pack.name + "\"."
+                )
+            },
+            confirmButton = { TextButton(onClick = { sendDone = false }) { Text("Oke") } }
+        )
+    }
 }
 
-private fun sendToWhatsApp(context: Context, pack: StickerPack) {
-    val intent = Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply {
-        putExtra("sticker_pack_id", pack.id)
-        putExtra("sticker_pack_authority", StickerContentProvider.AUTHORITY)
-        putExtra("sticker_pack_name", pack.name)
-    }
-    try {
-        context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
+private fun sendToWhatsApp(
+    context: Context,
+    pack: StickerPack,
+    launch: (Intent) -> Unit
+) {
+    val consumer = isInstalled(context, "com.whatsapp")
+    val business = isInstalled(context, "com.whatsapp.w4b")
+    if (!consumer && !business) {
         Toast.makeText(context, "WhatsApp belum terpasang di HP ini.", Toast.LENGTH_LONG).show()
         runCatching {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.whatsapp"))
             )
         }
+        return
+    }
+
+    val base = Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply {
+        putExtra("sticker_pack_id", pack.id)
+        putExtra("sticker_pack_authority", StickerContentProvider.AUTHORITY)
+        putExtra("sticker_pack_name", pack.name)
+    }
+
+    try {
+        when {
+            consumer && business -> launch(Intent.createChooser(base, "Tambahkan ke WhatsApp"))
+            consumer -> launch(Intent(base).setPackage("com.whatsapp"))
+            else -> launch(Intent(base).setPackage("com.whatsapp.w4b"))
+        }
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "Tidak ada WhatsApp yang bisa menerima paket ini.", Toast.LENGTH_LONG).show()
     }
 }
+
+private fun isInstalled(context: Context, pkg: String): Boolean = runCatching {
+    context.packageManager.getPackageInfo(pkg, 0)
+    true
+}.getOrDefault(false)

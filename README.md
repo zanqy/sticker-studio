@@ -14,7 +14,21 @@ Dibuat sebagai alternatif tanpa iklan dari app "Pembuat Stiker Untuk WhatsApp" (
 - Warna latar: transparan atau salah satu dari 7 warna.
 - Simpan 512×512 WebP, otomatis dikompres di bawah 100 KB.
 - Paket stiker: tambah, hapus, ganti nama, tray otomatis dari stiker pertama.
-- Kirim ke WhatsApp lewat intent `ENABLE_STICKER_PACK` + `StickerContentProvider`.
+- Kirim ke WhatsApp lewat intent `ENABLE_STICKER_PACK` + `StickerContentProvider`,
+  plus penanda "Sudah terpasang di WhatsApp" dari provider whitelist WhatsApp.
+
+## Kontrak WhatsApp (jangan diubah asal-asalan)
+
+Provider meniru `WhatsApp/stickers` (sampel resmi). Dua hal yang bikin WhatsApp
+menolak paket secara diam-diam kalau salah:
+
+1. Route `metadata/<packId>` harus ada, bukan cuma `metadata`.
+2. Kolom stiker harus `sticker_file_name`, `sticker_emoji`,
+   `sticker_accessibility_text`, `sticker_sound_file_name`.
+
+Versi 1.0 salah di dua tempat itu, 1.1 memperbaikinya dan sudah diuji: WhatsApp
+menampilkan dialog "Would you like to add ... to WhatsApp?", mengembalikan
+RESULT_OK, dan provider whitelist WhatsApp menyatakan paketnya terpasang.
 
 ## Privasi
 
