@@ -207,7 +207,9 @@ class StickerStore(private val context: Context) {
         const val PUBLISHER_EMAIL = "sticker.studio@zanqy.dev"
         const val MAX_STICKER_BYTES = 100_000
         const val MAX_TRAY_BYTES = 50_000
-        const val MIN_STICKERS_FOR_WHATSAPP = 3
+        // Dokumentasi lama WhatsApp menyebut 3, tapi WA 2.26 (Android 11) menerima paket 1 stiker
+        // (diuji 14 Des 2026: ADD -> RESULT_OK). Jadi batasnya cuma 1.
+        const val MIN_STICKERS_FOR_WHATSAPP = 1
         const val MAX_STICKERS_PER_PACK = 30
         const val AUTHORITY_SUFFIX = ".stickercontentprovider"
         const val TRAY_NAME = "tray.webp"

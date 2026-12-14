@@ -240,7 +240,7 @@ private fun EmptySheet(onCreate: () -> Unit) {
         Text("Belum ada paket stiker", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Satu paket isi minimal 3 stiker, lalu bisa langsung dikirim ke WhatsApp.",
+            "Isi minimal satu stiker, lalu langsung bisa dikirim ke WhatsApp.",
             style = MaterialTheme.typography.bodyMedium,
             color = InkSoft
         )
@@ -320,7 +320,7 @@ private fun PackCard(
             )
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val ready = count >= 3
+                val ready = count >= 1
                 Box(
                     Modifier
                         .size(7.dp)
@@ -330,11 +330,7 @@ private fun PackCard(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    when {
-                        count == 0 -> "belum ada stiker"
-                        ready -> "$count stiker · siap dikirim"
-                        else -> "$count stiker · butuh ${3 - count} lagi"
-                    },
+                    if (count == 0) "belum ada stiker" else "$count stiker · siap dikirim",
                     style = MaterialTheme.typography.bodyMedium,
                     color = InkSoft
                 )
