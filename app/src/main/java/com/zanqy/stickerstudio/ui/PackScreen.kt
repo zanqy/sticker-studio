@@ -8,6 +8,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +19,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -28,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Send
@@ -111,23 +115,43 @@ fun PackScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Paper)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .inkCard(shape = RoundedCornerShape(14.dp), background = Color(0xFFFFFBF2), shadow = 3.dp)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Kembali", tint = Ink)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("PAKET", style = MaterialTheme.typography.labelSmall, color = InkSoft)
                     Text(
                         pack.name,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Ink
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Kembali")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "Menu")
+                }
+                Box {
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .inkCard(shape = RoundedCornerShape(14.dp), background = Color(0xFFFFFBF2), shadow = 3.dp)
+                            .clickable { menuOpen = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "Menu", tint = Ink)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -146,38 +170,35 @@ fun PackScreen(
                             }
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
+                }
+            }
         },
         bottomBar = {
             Column(
                 Modifier
-                    .background(MaterialTheme.colorScheme.background)
+                    .fillMaxWidth()
+                    .background(Paper)
                     .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 val enough = pack.stickers.size >= StickerStore.MIN_STICKERS_FOR_WHATSAPP
-                if (linked) {
-                    Text(
-                        "Sudah terpasang di WhatsApp.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
-                }
-                if (!enough) {
-                    Text(
-                        "Minimal ${StickerStore.MIN_STICKERS_FOR_WHATSAPP} stiker supaya bisa dipakai di WhatsApp.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    when {
+                        linked -> Tag("Tersambung WhatsApp", background = Lime)
+                        enough -> Tag("Siap dikirim", background = Sky)
+                        else -> Tag("Butuh ${StickerStore.MIN_STICKERS_FOR_WHATSAPP - pack.stickers.size} stiker lagi", background = Sun)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
+                    ChunkyButton(
+                        text = "Tambah",
+                        icon = Icons.Outlined.Add,
                         onClick = {
                             if (pack.stickers.size >= StickerStore.MAX_STICKERS_PER_PACK) {
                                 fullPack = true
@@ -186,143 +207,125 @@ fun PackScreen(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Tambah stiker")
-                    }
-                    Button(
+                        background = Color(0xFFFFFBF2),
+                        content = Ink
+                    )
+                    ChunkyButton(
+                        text = "Ke WhatsApp",
+                        icon = Icons.Outlined.Send,
                         onClick = { sendToWhatsApp(context, pack, sendLauncher::launch) },
                         enabled = enough,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Outlined.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Ke WhatsApp")
-                    }
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
-        }
-    ) { inner ->
-        if (pack.stickers.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(inner)
-                    .padding(20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "Belum ada stiker.\nTekan \u201CTambah stiker\u201D, pilih foto, lalu potong.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(inner)
-            ) {
-                items(pack.stickers, key = { it.file }) { sticker ->
-                    Box {
-                        StickerThumb(
-                            file = store.stickerFile(pack.id, sticker.file),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(112.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                        )
+        },
+) { inner ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(inner)
+        ) {
+            DotGrid(Modifier.matchParentSize())
+
+            if (pack.stickers.isEmpty()) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .inkCard(background = Color(0xFFFFFBF2))
+                            .padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(26.dp)
+                            Modifier
+                                .size(58.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xCCFFFFFF))
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                                .background(PaperDeep)
+                                .border(2.dp, Ink, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            IconButton(
-                                onClick = { deletingSticker = sticker },
-                                modifier = Modifier.size(40.dp)
+                            Icon(
+                                Icons.Outlined.ContentCut,
+                                contentDescription = null,
+                                tint = Ink,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Lembar ini masih kosong", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Tekan \u201CTambah\u201D, pilih foto, lalu potong sesukamu.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkSoft
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        ChunkyButton(
+                            text = "Tambah stiker pertama",
+                            icon = Icons.Outlined.Add,
+                            onClick = onAddSticker,
+                            modifier = Modifier.fillMaxWidth(),
+                            background = Lime,
+                            content = Ink
+                        )
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(inner)
+                ) {
+                    items(pack.stickers, key = { it.file }) { sticker ->
+                        Box {
+                            StickerThumb(
+                                file = store.stickerFile(pack.id, sticker.file),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(118.dp)
+                                    .hardShadow(offset = 3.dp, corner = 16.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(2.dp, Ink, RoundedCornerShape(16.dp))
+                                    .background(Color(0xFFFFFDF8))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(5.dp)
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFFFBF2))
+                                    .border(1.5.dp, Ink, CircleShape),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    Icons.Outlined.Close,
-                                    contentDescription = "Hapus stiker",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(15.dp)
-                                )
+                                IconButton(
+                                    onClick = { deletingSticker = sticker },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Close,
+                                        contentDescription = "Hapus stiker",
+                                        tint = Coral,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
-
-    if (renaming) {
-        AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text("Ganti nama paket") },
-            text = {
-                OutlinedTextField(
-                    value = renameDraft,
-                    onValueChange = { renameDraft = it.take(40) },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val name = renameDraft.trim()
-                    if (name.isNotBlank()) {
-                        store.renamePack(pack.id, name)
-                        onChanged()
-                    }
-                    renaming = false
-                }) { Text("Simpan") }
-            },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Batal") } }
-        )
-    }
-
-    if (confirmDeletePack) {
-        AlertDialog(
-            onDismissRequest = { confirmDeletePack = false },
-            title = { Text("Hapus paket?") },
-            text = { Text("\u201C${pack.name}\u201D dan ${pack.stickers.size} stiker di dalamnya akan dihapus permanen.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    store.deletePack(pack.id)
-                    confirmDeletePack = false
-                    onDeleted()
-                }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDeletePack = false }) { Text("Batal") } }
-        )
-    }
-
-    deletingSticker?.let { sticker ->
-        AlertDialog(
-            onDismissRequest = { deletingSticker = null },
-            title = { Text("Hapus stiker ini?") },
-            text = { Text("Stiker dihapus dari paket. Tindakan ini tidak bisa dibatalkan.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    store.deleteSticker(pack.id, sticker.file)
-                    deletingSticker = null
-                    onChanged()
-                }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { deletingSticker = null }) { Text("Batal") } }
-        )
     }
 
     if (fullPack) {

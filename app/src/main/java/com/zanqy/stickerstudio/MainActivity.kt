@@ -1,6 +1,7 @@
 package com.zanqy.stickerstudio
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +21,8 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.core.content.ContextCompat
 import android.net.Uri
 import android.widget.Toast
@@ -129,6 +133,22 @@ private fun StudioApp() {
         }
     }
 
+    // Bar sistem ikut warna layar: gelap di editor, kertas di layar lain.
+    val darkBars = screen is Screen.Editor
+    val view = LocalView.current
+    SideEffect {
+        val w = (view.context as? Activity)?.window ?: return@SideEffect
+        val color = if (darkBars) 0xFF17130E.toInt() else 0xFFF7EFDF.toInt()
+        @Suppress("DEPRECATION")
+        w.statusBarColor = color
+        @Suppress("DEPRECATION")
+        w.navigationBarColor = color
+        WindowCompat.getInsetsController(w, view).apply {
+            isAppearanceLightStatusBars = !darkBars
+            isAppearanceLightNavigationBars = !darkBars
+        }
+    }
+
     when (val current = screen) {
         is Screen.Home -> HomeScreen(
             packs = packs,
@@ -138,7 +158,8 @@ private fun StudioApp() {
                 refresh()
                 screen = Screen.Pack(pack.id)
             },
-            onOpenPack = { screen = Screen.Pack(it.id) }
+            onOpenPack = { screen = Screen.Pack(it.id) },
+            onAddSticker = { pack -> pickImage(pack.id) }
         )
 
         is Screen.Pack -> {
