@@ -90,6 +90,7 @@ fun PackScreen(
     var deletingSticker by remember { mutableStateOf<StickerItem?>(null) }
     var sendError by remember { mutableStateOf<String?>(null) }
     var sendDone by remember { mutableStateOf(false) }
+    var alreadyAdded by remember { mutableStateOf(false) }
     var linked by remember { mutableStateOf(false) }
     var fullPack by remember { mutableStateOf(false) }
 
@@ -105,9 +106,16 @@ fun PackScreen(
         when (result.resultCode) {
             Activity.RESULT_OK -> sendDone = true
             Activity.RESULT_CANCELED -> {
-                val raw = result.data?.getStringExtra("validation_error")
-                sendError = raw?.takeIf { it.isNotBlank() }
-                    ?: "WhatsApp menutup permintaan tanpa pesan. Biasanya karena WhatsApp belum login, atau versinya belum mendukung paket pihak ketiga."
+                // WhatsApp balas CANCELED juga saat paket sudah pernah ditambahkan,
+                // atau saat dialognya ditutup (CANCEL). Jangan tuduh WhatsApp menolak.
+                if (WhatsAppLink.isWhitelisted(context, pack.id)) {
+                    linked = true
+                    alreadyAdded = true
+                } else {
+                    val raw = result.data?.getStringExtra("validation_error")
+                    sendError = raw?.takeIf { it.isNotBlank() }
+                        ?: "Permintaan ditutup sebelum selesai. Kalau tadi kamu menekan CANCEL di WhatsApp, itu normal. Kalau belum, coba kirim lagi."
+                }
             }
         }
     }
@@ -345,15 +353,23 @@ fun PackScreen(
     sendError?.let { err ->
         AlertDialog(
             onDismissRequest = { sendError = null },
-            title = { Text("WhatsApp menolak paket") },
-            text = {
-                Column {
-                    Text("Pesan dari WhatsApp:")
-                    Spacer(Modifier.height(8.dp))
-                    Text(err, style = MaterialTheme.typography.bodyMedium)
-                }
-            },
+            title = { Text("Paket belum ditambahkan") },
+            text = { Text(err, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = { sendError = null }) { Text("Tutup") } }
+        )
+    }
+
+    if (alreadyAdded) {
+        AlertDialog(
+            onDismissRequest = { alreadyAdded = false },
+            title = { Text("Sudah ada di WhatsApp") },
+            text = {
+                Text(
+                    "Paket \"" + pack.name + "\" sudah tersambung ke WhatsApp. " +
+                        "Buka ikon emoji di kolom chat, lalu pilih tab stiker untuk memakainya."
+                )
+            },
+            confirmButton = { TextButton(onClick = { alreadyAdded = false }) { Text("Oke") } }
         )
     }
 
